@@ -784,4 +784,24 @@ ${spine.join("\n")}
 
   log("ready (v4, export-time harvest); window.__ktxExport() / __ktxStatus() / __ktxStartWalk()");
   log("usage: turn ONE page (don't reload), then call __ktxExport() — it fetches the rest of the book itself");
+
+  // Zero-touch header capture: if nothing has carried the reader's headers yet,
+  // ONE next-page click makes the reader send a request that does. Off with
+  // __ktxAutoClick = false before pasting.
+  if (window.__ktxAutoClick !== false) {
+    let autoClickTries = 0;
+    const tryAutoClick = () => quietly(() => {
+      if (authHeaders.authorization) return;
+      if (!/\/reader\//.test(location.pathname)) return;
+      const button = document.querySelector("button[aria-label='Go to next page']");
+      if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") {
+        if (++autoClickTries < 4) setTimeout(tryAutoClick, 4000); // reader still loading
+        else log("no next-page button yet — turn a page yourself so the headers get captured");
+        return;
+      }
+      log("no reader headers seen yet — clicking next page once to capture them");
+      button.click();
+    });
+    setTimeout(tryAutoClick, 3000);
+  }
 })();

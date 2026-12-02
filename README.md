@@ -13,7 +13,7 @@ Browser console scripts for saving a personal backup of a book you have access t
 1. Open the book in the Kortext reader.
 2. Open DevTools (F12) and go to the Console tab.
 3. Paste the contents of `kortext-extract.js` and press Enter.
-4. Turn one page. This lets the script pick up the reader's login headers; without them chapters fail to download (the export warns you if it hasn't seen them yet). Don't flip quickly: Kortext blocks the book for a minute ("speedingticket") if you page too fast.
+4. Wait a few seconds. If the script hasn't seen the reader's login headers yet (usually right after a reload), it clicks next page once itself and logs it. If it logs "turn a page yourself", turn one page. Don't flip quickly: Kortext blocks the book for a minute ("speedingticket") if you page too fast.
 5. Run:
 
    ```js
@@ -37,7 +37,7 @@ Browser console scripts for saving a personal backup of a book you have access t
 ## Alternative script
 
 1. Open the book, open the Console, paste `kortext-extract-alt.js` and press Enter.
-2. Run `await __ktxAltExport()`. When it says "turn ONE page", turn one page; it continues by itself.
+2. Run `await __ktxAltExport()`. When it says "turn ONE page", turn one page; it continues by itself. (`kortext-extract.js` does this click for you when it can.)
 3. If Kortext rate-limits you, go slower: `await __ktxAltExport({ chapterConcurrency: 2, chapterDelayMs: 500 })`.
 
 `__ktxAltStatus()` shows what it has seen; `__ktxAltUninstall()` removes it.
