@@ -12,8 +12,10 @@ Browser console scripts for saving a personal backup of a book you have access t
 
 1. Open https://read.na1.kortext.com and sign in.
 2. Open DevTools (F12) and go to the Console tab.
-3. Paste the contents of `kortext-extract.js` and press Enter (do this on the Library page, before opening a book — it also works on an already-open book).
-4. Click the book's card in the app. The script survives the page change, captures the reader's login headers from the book opening, and is ready — no page turn needed. (You can also paste on an open book; the script then clicks next page once itself.)
+3. Paste the contents of `kortext-extract.js` and press Enter. This works on either page:
+   - **Library:** paste, then click the book to open it. Opening a book doesn't reload the page, so the script keeps running and picks up the reader's login headers as the book loads.
+   - **An open book:** paste and wait a few seconds. If the script hasn't seen the login headers yet, it clicks next page once itself to get them.
+4. No page turning needed in either case.
 Don't flip pages quickly while reading: Kortext blocks the book for a minute ("speedingticket") if you page too fast.
 5. Run:
 
@@ -25,7 +27,7 @@ Don't flip pages quickly while reading: Kortext blocks the book for a minute ("s
 
 ## PDF
 
-1. Do steps 1-4 above.
+1. Do steps 1-3 above.
 2. Paste the contents of `kortext-extract-pdf.js` and press Enter.
 3. Run:
 
@@ -38,7 +40,7 @@ Don't flip pages quickly while reading: Kortext blocks the book for a minute ("s
 ## Alternative script
 
 1. Open the book, open the Console, paste `kortext-extract-alt.js` and press Enter.
-2. Run `await __ktxAltExport()`. When it says "turn ONE page", turn one page; it continues by itself. (`kortext-extract.js` does this click for you when it can.)
+2. Run `await __ktxAltExport()`. When it says "turn ONE page", turn one page; it continues by itself. (`kortext-extract.js` doesn't need this step.)
 3. If Kortext rate-limits you, go slower: `await __ktxAltExport({ chapterConcurrency: 2, chapterDelayMs: 500 })`.
 
 `__ktxAltStatus()` shows what it has seen; `__ktxAltUninstall()` removes it.

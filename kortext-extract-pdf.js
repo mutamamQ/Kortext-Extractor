@@ -142,9 +142,10 @@
         }
         if (!response.ok) return null;
         const bytes = copyBytes(await response.arrayBuffer());
-        return bytes && bytes.byteLength ? bytes : null;
+        if (bytes && bytes.byteLength) return bytes;
+        await sleep(500); // empty body: transient, retry
       } catch (_) {
-        return null;
+        await sleep(500); // network blip: retry rather than drop the file
       }
     }
     return null;

@@ -451,9 +451,10 @@
         }
         if (!response.ok) return null;
         const bytes = copyBytes(await response.arrayBuffer());
-        return bytes && bytes.byteLength ? bytes : null;
+        if (bytes && bytes.byteLength) return bytes;
+        await sleep(500); // empty body: transient, retry
       } catch (_) {
-        return null;
+        await sleep(500); // network blip: retry rather than drop the file
       }
     }
     return null;
@@ -663,6 +664,10 @@ ${spine.join("\n")}
       }
       log("content base:", base);
       if (!authHeaders.authorization) {
+        log("waiting for the reader's login headers (up to 30s)...");
+        for (let i = 0; i < 30 && !authHeaders.authorization; i += 1) await sleep(1000);
+      }
+      if (!authHeaders.authorization) {
         log("warning: no reader auth headers seen yet — turn a page first or chapters may 401");
       }
 
@@ -783,25 +788,38 @@ ${spine.join("\n")}
   };
 
   log("ready (v4, export-time harvest); window.__ktxExport() / __ktxStatus() / __ktxStartWalk()");
-  log("usage: turn ONE page (don't reload), then call __ktxExport() — it fetches the rest of the book itself");
+  log(/\/reader\//.test(location.pathname)
+    ? "usage: wait a few seconds, then call __ktxExport() — it fetches the whole book itself"
+    : "usage: open a book from the library (don't reload), then call __ktxExport()");
 
-  // Zero-touch header capture: if nothing has carried the reader's headers yet,
-  // ONE next-page click makes the reader send a request that does. Off with
+  // Zero-touch header capture. Pasted on the library: opening a book is an
+  // in-app route change, so the reader's own first requests carry the headers.
+  // Pasted on an open book (or if the opening didn't carry them): ONE next-page
+  // click makes the reader send a request that does. Off with
   // __ktxAutoClick = false before pasting.
   if (window.__ktxAutoClick !== false) {
-    let autoClickTries = 0;
-    const tryAutoClick = () => quietly(() => {
-      if (authHeaders.authorization) return;
-      if (!/\/reader\//.test(location.pathname)) return;
-      const button = document.querySelector("button[aria-label='Go to next page']");
-      if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") {
-        if (++autoClickTries < 4) setTimeout(tryAutoClick, 4000); // reader still loading
-        else log("no next-page button yet — turn a page yourself so the headers get captured");
+    let readerSince = 0;
+    let clicked = false;
+    let waitedForButton = 0;
+    const watch = () => quietly(() => {
+      if (authHeaders.authorization || clicked || window.__ktxAutoClick === false) return;
+      if (!/\/reader\//.test(location.pathname)) {
+        readerSince = 0;
+        setTimeout(watch, 2000); // still on the library: wait for a book to be opened
         return;
       }
+      if (!readerSince) readerSince = Date.now();
+      if (Date.now() - readerSince < 6000) { setTimeout(watch, 1000); return; } // give the opening a chance
+      const button = document.querySelector("button[aria-label='Go to next page']");
+      if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") {
+        if (++waitedForButton < 8) setTimeout(watch, 2000); // reader still loading
+        else log("no next-page button found — turn a page yourself so the headers get captured");
+        return;
+      }
+      clicked = true;
       log("no reader headers seen yet — clicking next page once to capture them");
       button.click();
     });
-    setTimeout(tryAutoClick, 3000);
+    setTimeout(watch, 1000);
   }
 })();
