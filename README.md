@@ -6,13 +6,14 @@ Browser console scripts for saving a personal backup of a book you have access t
 
 - `kortext-extract.js` - captures the book and exports it as an `.epub`
 - `kortext-extract-pdf.js` - add-on that exports a PDF instead (needs `kortext-extract.js` loaded first)
+- `kortext-extract-alt.js` - standalone alternative EPUB exporter: never turns pages, downloads chapters more slowly, and stops if Kortext keeps rate-limiting
 
 ## EPUB
 
 1. Open the book in the Kortext reader.
 2. Open DevTools (F12) and go to the Console tab.
 3. Paste the contents of `kortext-extract.js` and press Enter.
-4. Turn a page or two. This lets the script pick up the reader's login headers; without them chapters fail to download (the export warns you if it hasn't seen them yet).
+4. Turn one page. This lets the script pick up the reader's login headers; without them chapters fail to download (the export warns you if it hasn't seen them yet). Don't flip quickly: Kortext blocks the book for a minute ("speedingticket") if you page too fast.
 5. Run:
 
    ```js
@@ -33,18 +34,26 @@ Browser console scripts for saving a personal backup of a book you have access t
 
 4. When the print dialog opens, set the destination to "Save as PDF".
 
+## Alternative script
+
+1. Open the book, open the Console, paste `kortext-extract-alt.js` and press Enter.
+2. Run `await __ktxAltExport()`. When it says "turn ONE page", turn one page; it continues by itself.
+3. If Kortext rate-limits you, go slower: `await __ktxAltExport({ chapterConcurrency: 2, chapterDelayMs: 500 })`.
+
+`__ktxAltStatus()` shows what it has seen; `__ktxAltUninstall()` removes it.
+
 ## Other commands
 
 | Command | What it does |
 | --- | --- |
 | `__ktxStatus()` | shows what has been captured so far |
-| `__ktxWalk = false` | stops the automatic page turning |
-| `__ktxStartWalk()` | starts the page turning again |
+| `__ktxStartWalk()` | turns pages automatically (slow, one every 4s; not needed for export) |
+| `__ktxWalk = false` | stops the page turning |
 
 ## Notes
 
-- About 1.5s after pasting, the script starts turning pages by itself. The export doesn't need this, so turn it off with `__ktxWalk = false` if it gets in the way.
+- The script no longer turns pages by itself. Fast paging got the book blocked by Kortext's rate limit. If the export hits the limit, it waits out the penalty and carries on.
 - Don't reload the page after pasting. A reload clears the script and you'll have to paste it again.
 - If the book is a single PDF on Kortext's side, `__ktxExport()` downloads that PDF directly.
 - If the print dialog doesn't appear, the assembled book is still available: open `__ktxPdfDocUrl` in a new tab and print from there.
-- Only use this on books you have legitimate access to, for your own use.
+

@@ -44,7 +44,8 @@
     : new Map();
   window.__ktxCapture = capture;
   window.__ktxInstalled = true;
-  if (typeof window.__ktxWalk !== "boolean") window.__ktxWalk = true;
+  // walker is off by default: paging fast trips Kortext's "speedingticket" block
+  if (typeof window.__ktxWalk !== "boolean") window.__ktxWalk = false;
 
   let captureSequence = 0;
   let exporting = false;
@@ -143,6 +144,14 @@
 
         const response = await originalFetch.apply(this, args);
 
+        if (sameOrigin && response && response.status === 400 && /\/api\/content\//.test(url)) {
+          quietly(() => response.clone().text().then((text) => {
+            if (/speedingticket/i.test(text)) {
+              window.__ktxWalk = false;
+              log("Kortext sent a speedingticket (paging too fast); walker stopped. Wait a minute before reading on.");
+            }
+          }, () => {}));
+        }
         if (!trackable || !response || !response.ok || !response.body) return response;
         // read a clone so the reader always gets the untouched original response
         try {
@@ -416,18 +425,38 @@
 
   // ---- harvest: fetch everything the book references ----------------------------
 
+  // Kortext answers too-fast access with 400 {"errorMessage":"speedingticket",
+  // "suspiciousAccess":{"penaltyMinutes":1}}; every worker waits out the penalty.
+  let pauseUntil = 0;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
   async function fetchResource(url) {
-    try {
-      const response = await nativeFetch(url, {
-        credentials: "include",
-        headers: authHeaders // replay the reader's Bearer + x-drm-* (chapters 401 otherwise)
-      });
-      if (!response.ok) return null;
-      const bytes = copyBytes(await response.arrayBuffer());
-      return bytes && bytes.byteLength ? bytes : null;
-    } catch (_) {
-      return null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        if (Date.now() < pauseUntil) await sleep(pauseUntil - Date.now());
+        const response = await nativeFetch(url, {
+          credentials: "include",
+          headers: authHeaders // replay the reader's Bearer + x-drm-* (chapters 401 otherwise)
+        });
+        if (response.status === 400 || response.status === 429) {
+          const text = await response.text().catch(() => "");
+          if (!/speedingticket/i.test(text) && response.status !== 429) return null;
+          const minutes = Number((text.match(/"penaltyMinutes"\s*:\s*(\d+)/) || [])[1]) || 1;
+          const until = Date.now() + minutes * 60000 + 10000;
+          if (until > pauseUntil) {
+            pauseUntil = until;
+            log(`Kortext rate limit hit; pausing ${minutes} min then resuming`);
+          }
+          continue;
+        }
+        if (!response.ok) return null;
+        const bytes = copyBytes(await response.arrayBuffer());
+        return bytes && bytes.byteLength ? bytes : null;
+      } catch (_) {
+        return null;
+      }
     }
+    return null;
   }
 
   const REF_ATTR = /(?:src|href|xlink:href)\s*=\s*["']([^"']+)["']/gi;
@@ -737,13 +766,14 @@ ${spine.join("\n")}
     walking = true;
     window.__ktxWalk = true; // so calling this after __ktxWalk = false restarts it
     const maxSteps = 6000;
-    const stepDelay = 800;
+    const stepDelay = 4000; // 0.8s got the book blocked (speedingticket)
     let misses = 0;
     log("walker started (pre-caching pages; export works without it)");
     try {
       for (let step = 0; step < maxSteps && window.__ktxWalk; step += 1) {
+        if (!/\/reader\//.test(location.pathname)) break; // reader closed (e.g. kicked to library)
         misses = advanceReader() ? 0 : misses + 1;
-        if (misses >= 15) break; // no next button for ~12s: end of book
+        if (misses >= 5) break; // no next button for ~20s: end of book
         await new Promise((resolve) => setTimeout(resolve, stepDelay));
       }
     } finally {
@@ -753,8 +783,5 @@ ${spine.join("\n")}
   };
 
   log("ready (v4, export-time harvest); window.__ktxExport() / __ktxStatus() / __ktxStartWalk()");
-  log("usage: read a page or two (don't reload), then call __ktxExport() — it fetches the rest of the book itself");
-  if (window.__ktxWalk) {
-    setTimeout(() => window.__ktxStartWalk(), 1500);
-  }
+  log("usage: turn ONE page (don't reload), then call __ktxExport() — it fetches the rest of the book itself");
 })();

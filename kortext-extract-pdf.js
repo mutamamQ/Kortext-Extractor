@@ -116,18 +116,38 @@
     }
   }
 
+  // Kortext answers too-fast access with 400 "speedingticket" + penaltyMinutes;
+  // every worker waits out the penalty, then retries.
+  let pauseUntil = 0;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
   async function fetchResource(url) {
-    try {
-      const response = await (window.__ktxNativeFetch || window.fetch)(url, {
-        credentials: "include",
-        headers: window.__ktxAuthHeaders || {} // reader's Bearer + x-drm-* (chapters 401 otherwise)
-      });
-      if (!response.ok) return null;
-      const bytes = copyBytes(await response.arrayBuffer());
-      return bytes && bytes.byteLength ? bytes : null;
-    } catch (_) {
-      return null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        if (Date.now() < pauseUntil) await sleep(pauseUntil - Date.now());
+        const response = await (window.__ktxNativeFetch || window.fetch)(url, {
+          credentials: "include",
+          headers: window.__ktxAuthHeaders || {} // reader's Bearer + x-drm-* (chapters 401 otherwise)
+        });
+        if (response.status === 400 || response.status === 429) {
+          const text = await response.text().catch(() => "");
+          if (!/speedingticket/i.test(text) && response.status !== 429) return null;
+          const minutes = Number((text.match(/"penaltyMinutes"\s*:\s*(\d+)/) || [])[1]) || 1;
+          const until = Date.now() + minutes * 60000 + 10000;
+          if (until > pauseUntil) {
+            pauseUntil = until;
+            log(`Kortext rate limit hit; pausing ${minutes} min then resuming`);
+          }
+          continue;
+        }
+        if (!response.ok) return null;
+        const bytes = copyBytes(await response.arrayBuffer());
+        return bytes && bytes.byteLength ? bytes : null;
+      } catch (_) {
+        return null;
+      }
     }
+    return null;
   }
 
   const REF_ATTR = /(?:src|href|xlink:href)\s*=\s*["']([^"']+)["']/gi;
