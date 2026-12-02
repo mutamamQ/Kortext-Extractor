@@ -10,10 +10,11 @@ Browser console scripts for saving a personal backup of a book you have access t
 
 ## EPUB
 
-1. Open the book in the Kortext reader.
+1. Open https://read.na1.kortext.com and sign in.
 2. Open DevTools (F12) and go to the Console tab.
-3. Paste the contents of `kortext-extract.js` and press Enter.
-4. Wait a few seconds. If the script hasn't seen the reader's login headers yet (usually right after a reload), it clicks next page once itself and logs it. If it logs "turn a page yourself", turn one page. Don't flip quickly: Kortext blocks the book for a minute ("speedingticket") if you page too fast.
+3. Paste the contents of `kortext-extract.js` and press Enter (do this on the Library page, before opening a book — it also works on an already-open book).
+4. Click the book's card in the app. The script survives the page change, captures the reader's login headers from the book opening, and is ready — no page turn needed. (You can also paste on an open book; the script then clicks next page once itself.)
+5. Run the export. Don't flip pages quickly while reading: Kortext blocks the book for a minute ("speedingticket") if you page too fast.
 5. Run:
 
    ```js
